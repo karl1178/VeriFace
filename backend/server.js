@@ -185,6 +185,8 @@ function isValidMfaToken(secret, token) {
   return verification?.valid === true;
 }
 
+app.use("/api/auth/recovery", require("./password-recovery")(pool, SESSION_SECRET));
+
 app.post("/api/auth/signup", async (req, res) => {
   const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
   const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";

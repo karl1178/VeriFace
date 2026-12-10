@@ -46,6 +46,7 @@ async function jalankanMigrasi() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+    await pool.query(require("fs").readFileSync(require("path").join(__dirname, "password-recovery.sql"), "utf8"));
     await pool.query("ALTER TABLE admin ADD COLUMN IF NOT EXISTS mfa_secret TEXT");
     await pool.query("ALTER TABLE admin ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE");
     await pool.query(`

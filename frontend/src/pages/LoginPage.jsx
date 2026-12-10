@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiRequest } from "../api.js";
+import PasswordRecovery from "../components/PasswordRecovery.jsx";
 import logoWhite from "../assets/logo-white.png";
 
 export default function LoginPage() {
@@ -76,6 +77,7 @@ export default function LoginPage() {
             <p className="mt-4 mb-0 max-w-[390px] text-[13px] leading-6 text-[var(--color-brand-on-dark)]">
               Pantau absensi dan data karyawan dari satu ruang kerja yang aman.
             </p>
+
           </div>
 
         </section>
@@ -86,6 +88,7 @@ export default function LoginPage() {
               <img src={logoWhite} className="block h-9 w-[118px] object-contain object-left" alt="VeriFace" />
             </a>
 
+            {mfaStep === "recovery" ? <PasswordRecovery email={email} setEmail={setEmail} onBack={() => setMfaStep("credentials")} /> : <>
             <div className="mb-8 mt-12 lg:mt-0">
               <h1 className="m-0 text-[28px] leading-tight font-semibold tracking-[-0.04em] text-[var(--color-ink)]">
                 {mfaStep === "setup" ? "Aktifkan keamanan akun" : "Masuk sebagai Admin"}
@@ -115,7 +118,7 @@ export default function LoginPage() {
                   <label className="text-[12px] font-semibold text-[var(--color-ink-secondary)]" htmlFor="password">
                     Kata sandi
                   </label>
-                  <button type="button" className="border-0 bg-transparent p-0 text-[11px] font-semibold text-[var(--color-brand)]">
+                  <button type="button" disabled={loading} onClick={() => { setError(""); setPassword(""); setMfaStep("recovery"); }} className="border-0 bg-transparent p-0 text-[11px] font-semibold text-[var(--color-brand)]">
                     Lupa kata sandi?
                   </button>
                 </div>
@@ -196,6 +199,7 @@ export default function LoginPage() {
                 Sign up
               </a>
             </p>
+            </>}
           </div>
         </section>
       </div>
