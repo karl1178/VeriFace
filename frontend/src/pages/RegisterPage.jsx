@@ -11,7 +11,9 @@ const CAPTURE_STEPS = [
 export default function RegisterPage() {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-  const [name, setName] = useState("");
+  const params = new URLSearchParams(window.location.search);
+  const employeeId = params.get("employeeId");
+  const [name, setName] = useState(employeeId ? params.get("nama") || "" : "");
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const [message, setMessage] = useState("");
@@ -65,6 +67,7 @@ export default function RegisterPage() {
       return;
     }
     const formData = new FormData();
+    if (employeeId) formData.append("employeeId", employeeId);
     formData.append("nama", name.trim());
     capturedImages.forEach((image, index) => {
       formData.append("images", image, `face-${index + 1}.jpg`);
@@ -75,7 +78,7 @@ export default function RegisterPage() {
       const data = await apiRequest("/api/register", { method: "POST", body: formData });
       setMessage(data.pesan || "Wajah berhasil didaftarkan.");
       setMessageType("success");
-      setName("");
+      if (!employeeId) setName("");
       setCaptureStep(0);
       setCapturedImages([]);
       setRetryStep(null);
@@ -175,7 +178,7 @@ export default function RegisterPage() {
         </div>
         <form onSubmit={registerFace}>
           <label className="mt-5 block text-sm font-medium text-[var(--color-ink-secondary)]" htmlFor="nama">Nama karyawan</label>
-          <input id="nama" type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="Masukkan nama" autoComplete="name" required className="mt-2 w-full rounded-md border border-[var(--color-border-input)] px-3 py-2.5 text-sm text-[var(--color-ink)] outline-none transition placeholder:text-[var(--color-text-placeholder)] focus:border-[var(--color-brand)] focus:ring-2 focus:ring-[var(--color-brand-wash)]" />
+          <input readOnly={Boolean(employeeId)} id="nama" type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder="Masukkan nama" autoComplete="name" required className="mt-2 w-full rounded-md border border-[var(--color-border-input)] px-3 py-2.5 text-sm text-[var(--color-ink)] outline-none transition placeholder:text-[var(--color-text-placeholder)] focus:border-[var(--color-brand)] focus:ring-2 focus:ring-[var(--color-brand-wash)]" />
           {capturedCount < CAPTURE_STEPS.length ? (
             <button type="button" onClick={captureCurrentFace} disabled={submitting || validating || Boolean(cameraError) || !cameraReady} className="mt-4 w-full rounded-md bg-[var(--color-brand)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[var(--color-brand-hover)] disabled:cursor-wait disabled:opacity-60">
               {!cameraReady

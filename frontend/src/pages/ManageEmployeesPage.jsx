@@ -225,6 +225,7 @@ export default function ManageEmployeesPage() {
               <div className="flex flex-wrap items-end gap-3">
                 <label className="min-w-[200px] flex-1 text-[10px] font-medium text-[var(--color-ink-secondary)]">Nama karyawan<input value={name} onChange={(event) => setName(event.target.value)} className="mt-1.5 block h-[36px] w-full rounded-md border border-[var(--color-border-input)] bg-white px-3 text-[var(--color-ink)] outline-none focus:border-[var(--color-brand)]" /></label>
                 <button type="submit" disabled={saving || !name.trim()} className="h-[34px] rounded-md bg-[var(--color-brand)] px-3 text-[10px] font-semibold text-white hover:bg-[var(--color-brand-hover)] disabled:opacity-60">{saving ? "Menyimpan..." : "Simpan Nama"}</button>
+                <a href={`/register?${new URLSearchParams({ employeeId: selectedEmployee.id, nama: selectedEmployee.nama })}`} className="text-xs text-[var(--color-brand)]">Perbarui wajah</a>
                 <button type="button" onClick={deleteEmployee} disabled={saving} className="h-[34px] rounded-md border border-[var(--color-danger-border)] bg-white px-3 text-[10px] font-semibold text-[var(--color-danger)] hover:bg-[var(--color-danger-surface)] disabled:opacity-60">{deletePending ? "Konfirmasi Hapus" : "Hapus Karyawan"}</button>
               </div>
               {notice && <p role={notice.startsWith("Pilih Hapus") ? "status" : "alert"} className={`mt-3 mb-0 text-[10px] ${notice.startsWith("Pilih Hapus") ? "text-[var(--color-brand)]" : "text-[var(--color-danger)]"}`}>{notice}</p>}

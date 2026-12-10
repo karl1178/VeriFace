@@ -114,13 +114,21 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+const FACE_MODEL = "sface-2021dec";
+const MIN_FACE_SIMILARITY = 0.363;
+
 async function extractFaceFeature(buffer, filename) {
   const form = new FormData();
   form.append("image", buffer, { filename, contentType: "image/jpeg" });
   const response = await axios.post(`${AI_SERVICE_URL}/extract-feature`, form, {
     headers: form.getHeaders(),
   });
-  return response.data;
+  const data = response.data;
+  if (data.status === "success" && (data.model !== FACE_MODEL ||
+      !Array.isArray(data.feature) || data.feature.length !== 128 || !data.feature.every(Number.isFinite))) {
+    throw new Error("Model layanan AI tidak sesuai.");
+  }
+  return data;
 }
 
 function requireAuth(req, res, next) {
@@ -428,18 +436,11 @@ app.post("/api/auth/logout", (req, res) => {
 
 app.use("/api", requireAuth);
 
-function hitungJarak(vektor1, vektor2) {
-  let sum = 0;
-  for (let i = 0; i < vektor1.length; i++) sum += Math.pow(vektor1[i] - vektor2[i], 2);
-  return Math.sqrt(sum);
-}
-
 function ambilFiturReferensi(parsedDb) {
-  if (Array.isArray(parsedDb)) return [parsedDb];
   if (!parsedDb?.cipher) return [];
 
   const decrypted = JSON.parse(decryptData(parsedDb.cipher));
-  if (Array.isArray(decrypted)) return [decrypted];
+  if (decrypted?.model !== FACE_MODEL) return [];
   if (Array.isArray(decrypted?.references)) {
     return decrypted.references
       .filter((reference) => Array.isArray(reference.feature))
@@ -717,8 +718,17 @@ app.post("/api/register", upload.array("images", 3), async (req, res) => {
       references.push({ angle, feature: dataAI.feature });
     }
 
-    const cipherText = encryptData(JSON.stringify({ references }));
-    const secureData = JSON.stringify({ version: 2, cipher: cipherText });
+    const cipherText = encryptData(JSON.stringify({ model: FACE_MODEL, references }));
+    const secureData = JSON.stringify({ version: 3, cipher: cipherText });
+
+    if (req.body.employeeId !== undefined) {
+      const updated = await pool.query(
+        "UPDATE karyawan SET feature = $1, updated_at = NOW() WHERE id = $2 AND workspace_id = $3 AND nama = $4 AND archived_at IS NULL RETURNING id",
+        [secureData, req.body.employeeId, req.session.workspaceId, nama],
+      );
+      if (!updated.rowCount) return res.status(404).json({ error: "Data karyawan telah berubah. Pilih kembali karyawan." });
+      return res.json({ pesan: "Referensi wajah karyawan berhasil diperbarui." });
+    }
 
     const employeeResult = await pool.query(
       "INSERT INTO karyawan (workspace_id, nama, feature) VALUES ($1, $2, $3) RETURNING id",
@@ -751,7 +761,7 @@ app.post("/api/absen", upload.single("image"), async (req, res) => {
       const databaseKaryawan = dbResult.rows;
 
       let karyawanDikenali = null;
-      let jarakTerkecil = 1.0;
+      let bestSimilarity = -Infinity;
 
       for (const karyawan of databaseKaryawan) {
         try {
@@ -759,12 +769,12 @@ app.post("/api/absen", upload.single("image"), async (req, res) => {
           const parsedDb = typeof karyawan.feature === "string" ? JSON.parse(karyawan.feature) : karyawan.feature;
           const fiturReferensi = ambilFiturReferensi(parsedDb);
 
-          // Bandingkan dengan setiap sudut, lalu gunakan jarak terdekat untuk mengenali wajah.
+          // Kedua vektor SFace sudah dinormalisasi.
           for (const featureDb of fiturReferensi) {
             if (featureDb.length !== vektorAbsen.length) continue;
-            const jarak = hitungJarak(vektorAbsen, featureDb);
-            if (jarak < 0.6 && jarak < jarakTerkecil) {
-              jarakTerkecil = jarak;
+            const similarity = featureDb.reduce((sum, value, i) => sum + value * vektorAbsen[i], 0);
+            if (similarity >= MIN_FACE_SIMILARITY && similarity > bestSimilarity) {
+              bestSimilarity = similarity;
               karyawanDikenali = karyawan;
             }
           }

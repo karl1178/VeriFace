@@ -10,7 +10,7 @@ Aplikasi absensi dengan pengenalan wajah. Aplikasi terdiri dari:
 
 - Windows
 - Node.js 18 atau lebih baru
-- Python 3.10 atau lebih baru
+- Python 3.11 (64-bit)
 - PostgreSQL 15 atau lebih baru
 
 ## Instalasi pertama kali
@@ -20,9 +20,13 @@ Jalankan perintah berikut dari folder proyek:
 ```powershell
 npm --prefix backend install
 npm --prefix frontend install
-python -m venv venv
+py -3.11 -m venv venv
 venv\Scripts\python.exe -m pip install -r ai-service\requirements.txt
 ```
+
+Layanan AI memakai YuNet untuk mendeteksi wajah dan SFace untuk pengenalan. Kedua model ONNX tersedia di `ai-service/models` dan berjalan lokal melalui OpenCV.
+
+Saat memperbarui dari dlib, pilih setiap karyawan di halaman kelola karyawan, klik **Perbarui wajah**, lalu ambil ulang tiga foto. ID karyawan dan riwayat absensinya tetap tersimpan.
 
 Salin `.env.example` menjadi `.env`, lalu isi nilai rahasia dan koneksi
 PostgreSQL. Jangan commit file `.env`. Generate nilai acak untuk
