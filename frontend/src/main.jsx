@@ -21,6 +21,9 @@ const routes = {
   "/register": RegisterPage,
   "/manage": ManageEmployeesPage,
   "/login": LoginPage,
+  "/reset-password": LoginPage,
+  "/reset-password/code": LoginPage,
+  "/reset-password/new": LoginPage,
   "/signup": SignupPage,
   "/settings": SettingsPage,
 };
@@ -31,15 +34,18 @@ if (path !== window.location.pathname) {
 }
 
 async function bootstrap() {
-  const authOnlyPaths = new Set(["/login", "/signup"]);
+  const recoveryStep = {
+    "/reset-password": "email",
+    "/reset-password/code": "code",
+    "/reset-password/new": "password",
+  }[path];
+  let recoveryStatus;
 
-  if (authOnlyPaths.has(path)) {
+  if (path === "/login" || path === "/signup" || recoveryStep) {
     try {
       await apiRequest("/api/auth/me");
-      if (path === "/login" || path === "/signup") {
-        window.location.replace("/dashboard");
-        return;
-      }
+      window.location.replace("/dashboard");
+      return;
     } catch {
       // Authentication pages remain accessible.
     }
@@ -52,10 +58,27 @@ async function bootstrap() {
     }
   }
 
+  if (recoveryStep === "code" || recoveryStep === "password") {
+    try {
+      recoveryStatus = await apiRequest("/api/auth/recovery/status");
+    } catch {
+      window.location.replace("/reset-password");
+      return;
+    }
+    if (!recoveryStatus.email) {
+      window.location.replace("/reset-password");
+      return;
+    }
+    if (recoveryStep === "password" && !recoveryStatus.verified) {
+      window.location.replace("/reset-password/code");
+      return;
+    }
+  }
+
   const Page = routes[path];
   createRoot(document.getElementById("root")).render(
     <React.StrictMode>
-      <Page />
+      <Page recoveryStep={recoveryStep} recoveryStatus={recoveryStatus} />
     </React.StrictMode>,
   );
 }

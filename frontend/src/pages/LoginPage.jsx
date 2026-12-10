@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { apiRequest } from "../api.js";
+import CodeInput from "../components/CodeInput.jsx";
 import PasswordRecovery from "../components/PasswordRecovery.jsx";
 import logoWhite from "../assets/logo-white.png";
 
-export default function LoginPage() {
+export default function LoginPage({ recoveryStep, recoveryStatus }) {
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -88,7 +89,14 @@ export default function LoginPage() {
               <img src={logoWhite} className="block h-9 w-[118px] object-contain object-left" alt="VeriFace" />
             </a>
 
-            {mfaStep === "recovery" ? <PasswordRecovery email={email} setEmail={setEmail} onBack={() => setMfaStep("credentials")} /> : <>
+            {recoveryStep || mfaStep === "recovery" ? (
+              <PasswordRecovery
+                initialStep={recoveryStep}
+                initialEmail={recoveryStatus?.email ?? email}
+                initialResendAt={recoveryStatus?.resendAt}
+                onBack={recoveryStep ? () => window.location.assign("/login") : () => setMfaStep("credentials")}
+              />
+            ) : <>
             <div className="mb-8 mt-12 lg:mt-0">
               <h1 className="m-0 text-[28px] leading-tight font-semibold tracking-[-0.04em] text-[var(--color-ink)]">
                 {mfaStep === "setup" ? "Aktifkan keamanan akun" : "Masuk sebagai Admin"}
@@ -168,7 +176,7 @@ export default function LoginPage() {
               </p>
               <img src={mfaSetup.qrCode} alt="QR code MFA" className="mx-auto h-48 w-48 rounded border p-2" />
               <p className="break-all rounded bg-[var(--color-surface-muted)] p-3 text-center text-xs">{mfaSetup.secret}</p>
-              <input value={mfaToken} onChange={(event) => setMfaToken(event.target.value)} inputMode="numeric" pattern="\d{6}" maxLength={6} required autoFocus placeholder="Kode 6 angka" className="h-[48px] w-full rounded-lg border border-[var(--color-border-input)] bg-white px-4 text-center text-[13px] tracking-[0.3em] text-[var(--color-ink)] outline-none transition placeholder:text-[var(--color-text-placeholder)] focus:border-[var(--color-brand)] focus:ring-4 focus:ring-[var(--color-brand-wash)]" />
+              <CodeInput digits={6} value={mfaToken} onChange={(event) => setMfaToken(event.target.value)} />
               <button type="submit" disabled={loading} className="h-[48px] w-full rounded-lg border-0 bg-[var(--color-brand)] text-[13px] font-semibold text-white transition hover:bg-[var(--color-brand-hover)] active:bg-[var(--color-brand)]">
                 {loading ? "Memverifikasi..." : "Aktifkan MFA"}
               </button>
@@ -188,7 +196,7 @@ export default function LoginPage() {
             </form>}
             {mfaStep === "token" && <form className="space-y-5" onSubmit={submitMfa}>
               <p className="text-[13px] leading-6 text-[var(--color-ink-secondary)]">Masukkan kode 6 angka dari aplikasi autentikator Anda.</p>
-              <input value={mfaToken} onChange={(event) => setMfaToken(event.target.value)} inputMode="numeric" pattern="\d{6}" maxLength={6} required autoFocus placeholder="Kode 6 angka" className="h-[48px] w-full rounded-lg border border-[var(--color-border-input)] bg-white px-4 text-center text-[13px] text-[var(--color-ink)] tracking-[0.3em] outline-none transition placeholder:text-[var(--color-text-placeholder)] focus:border-[var(--color-brand)] focus:ring-4 focus:ring-[var(--color-brand-wash)]" />
+              <CodeInput digits={6} value={mfaToken} onChange={(event) => setMfaToken(event.target.value)} />
               <button type="submit" disabled={loading} className="h-[48px] w-full rounded-lg border-0 bg-[var(--color-brand)] text-[13px] font-semibold text-white transition hover:bg-[var(--color-brand-hover)] active:bg-[var(--color-brand)] focus:outline-none focus:ring-4 focus:ring-[var(--color-brand-wash)]">{loading ? "Memverifikasi..." : "Verifikasi"}</button>
             </form>}
             {error && <p role="alert" className="mt-3 text-center text-[12px] text-[var(--color-danger)]">{error}</p>}
