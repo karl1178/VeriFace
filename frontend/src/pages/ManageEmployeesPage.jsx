@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import searchIcon from "../assets/search.svg";
 import refreshIcon from "../assets/reset.svg";
 import WorkspaceSidebar from "../components/WorkspaceSidebar.jsx";
@@ -212,24 +212,31 @@ export default function ManageEmployeesPage() {
                     : error ? <tr><td colSpan="2" className="h-[85px] text-center text-[10px] text-[var(--color-danger)]">{error}</td></tr>
                       : employees.length === 0 ? <tr><td colSpan="2" className="h-[85px] text-center text-[10px] text-[var(--color-text-soft)]">Belum ada karyawan. Gunakan tombol Buka Registrasi untuk menambahkan.</td></tr>
                         : filteredEmployees.length === 0 ? <tr><td colSpan="2" className="h-[85px] text-center text-[10px] text-[var(--color-text-soft)]">Tidak ada karyawan dengan nama tersebut.</td></tr>
-                          : filteredEmployees.map((employee) => <tr key={employee.id} onClick={() => selectEmployee(employee)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectEmployee(employee); } }} tabIndex={0} aria-selected={selectedId === employee.id} className={`cursor-pointer transition-colors hover:bg-[var(--color-brand-wash)] ${selectedId === employee.id ? "bg-[var(--color-brand-wash)]" : ""}`}>
-                          <td className="w-[72px] whitespace-nowrap border-b border-[var(--color-border-subtle)] py-[10px] pr-4 pl-[21px] text-[10px] text-[var(--color-text-muted)]">{employee.id}</td>
-                          <td className="border-b border-[var(--color-border-subtle)] px-5 py-[10px] text-[10px] text-[var(--color-ink-secondary)]"><div className="flex items-center gap-[10px]"><span className="grid h-[29px] w-[29px] shrink-0 place-items-center rounded-full bg-[var(--color-brand-soft)] text-[8px] font-semibold text-[var(--color-brand)]">{employee.nama?.split(/\s+/).map((part) => part[0]).join("").slice(0, 2)}</span><strong className="font-semibold">{employee.nama}</strong></div></td>
-                        </tr>)}
+                          : filteredEmployees.map((employee) => (
+                            <Fragment key={employee.id}>
+                              <tr onClick={() => selectEmployee(employee)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectEmployee(employee); } }} tabIndex={0} aria-selected={selectedId === employee.id} className={`cursor-pointer transition-colors hover:bg-[var(--color-brand-wash)] ${selectedId === employee.id ? "bg-[var(--color-brand-wash)]" : ""}`}>
+                                <td className="w-[72px] whitespace-nowrap border-b border-[var(--color-border-subtle)] py-[10px] pr-4 pl-[21px] text-[10px] text-[var(--color-text-muted)]">{employee.id}</td>
+                                <td className="border-b border-[var(--color-border-subtle)] px-5 py-[10px] text-[10px] text-[var(--color-ink-secondary)]"><div className="flex items-center gap-[10px]"><span className="grid h-[29px] w-[29px] shrink-0 place-items-center rounded-full bg-[var(--color-brand-soft)] text-[8px] font-semibold text-[var(--color-brand)]">{employee.nama?.split(/\s+/).map((part) => part[0]).join("").slice(0, 2)}</span><strong className="font-semibold">{employee.nama}</strong></div></td>
+                              </tr>
+                              {selectedId === employee.id && <tr>
+                                <td colSpan="2" className="border-b border-[var(--color-border-subtle)] p-0">
+                                  <form onSubmit={saveName} className="bg-[var(--color-surface-muted)] px-[21px] py-4 max-[650px]:px-[14px]">
+                                    <div className="flex flex-wrap items-end gap-3">
+                                      <label className="min-w-[200px] flex-1 text-[10px] font-medium text-[var(--color-ink-secondary)]">Nama karyawan<input value={name} onChange={(event) => setName(event.target.value)} className="mt-1.5 block h-[36px] w-full rounded-md border border-[var(--color-border-input)] bg-white px-3 text-[var(--color-ink)] outline-none focus:border-[var(--color-brand)]" /></label>
+                                      <button type="submit" disabled={saving || !name.trim()} className="h-[34px] rounded-md bg-[var(--color-brand)] px-3 text-[10px] font-semibold text-white hover:bg-[var(--color-brand-hover)] disabled:opacity-60">{saving ? "Menyimpan..." : "Simpan Nama"}</button>
+                                      <a href={`/register?${new URLSearchParams({ employeeId: selectedEmployee.id, nama: selectedEmployee.nama })}`} className="inline-flex h-[34px] items-center justify-center rounded-md bg-[var(--color-brand)] px-3 text-[10px] font-semibold text-white hover:bg-[var(--color-brand-hover)]">Perbarui wajah</a>
+                                      <button type="button" onClick={deleteEmployee} disabled={saving} className="h-[34px] rounded-md border border-[var(--color-danger-border)] bg-white px-3 text-[10px] font-semibold text-[var(--color-danger)] hover:bg-[var(--color-danger-surface)] disabled:opacity-60">{deletePending ? "Konfirmasi Hapus" : "Hapus Karyawan"}</button>
+                                    </div>
+                                    {notice && <p role={notice.startsWith("Pilih Hapus") ? "status" : "alert"} className={`mt-3 mb-0 text-[10px] ${notice.startsWith("Pilih Hapus") ? "text-[var(--color-brand)]" : "text-[var(--color-danger)]"}`}>{notice}</p>}
+                                  </form>
+                                </td>
+                              </tr>}
+                            </Fragment>
+                          ))}
                 </tbody>
               </table>
             </div>
 
-            {selectedEmployee && <form onSubmit={saveName} className="border-t border-[var(--color-border-subtle)] bg-[var(--color-surface-muted)] px-[21px] py-4 max-[650px]:px-[14px]">
-              
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="min-w-[200px] flex-1 text-[10px] font-medium text-[var(--color-ink-secondary)]">Nama karyawan<input value={name} onChange={(event) => setName(event.target.value)} className="mt-1.5 block h-[36px] w-full rounded-md border border-[var(--color-border-input)] bg-white px-3 text-[var(--color-ink)] outline-none focus:border-[var(--color-brand)]" /></label>
-                <button type="submit" disabled={saving || !name.trim()} className="h-[34px] rounded-md bg-[var(--color-brand)] px-3 text-[10px] font-semibold text-white hover:bg-[var(--color-brand-hover)] disabled:opacity-60">{saving ? "Menyimpan..." : "Simpan Nama"}</button>
-                <a href={`/register?${new URLSearchParams({ employeeId: selectedEmployee.id, nama: selectedEmployee.nama })}`} className="text-xs text-[var(--color-brand)]">Perbarui wajah</a>
-                <button type="button" onClick={deleteEmployee} disabled={saving} className="h-[34px] rounded-md border border-[var(--color-danger-border)] bg-white px-3 text-[10px] font-semibold text-[var(--color-danger)] hover:bg-[var(--color-danger-surface)] disabled:opacity-60">{deletePending ? "Konfirmasi Hapus" : "Hapus Karyawan"}</button>
-              </div>
-              {notice && <p role={notice.startsWith("Pilih Hapus") ? "status" : "alert"} className={`mt-3 mb-0 text-[10px] ${notice.startsWith("Pilih Hapus") ? "text-[var(--color-brand)]" : "text-[var(--color-danger)]"}`}>{notice}</p>}
-            </form>}
             {!selectedEmployee && notice && <p role="status" className="border-t border-[var(--color-border-subtle)] px-[21px] py-3 text-[10px] text-[var(--color-brand)]">{notice}</p>}
           </section>
         </div>

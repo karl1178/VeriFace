@@ -19,7 +19,9 @@ const submitLabels = {
 
 function post(action, data) {
   return apiRequest(`/api/auth/recovery/${action}`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
   });
 }
 
@@ -92,39 +94,128 @@ export default function PasswordRecovery({ initialStep = "email", initialEmail, 
     }
   }
 
-  return <div>
-    <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.04em]">{titles[step]}</h1>
-    <p className="mt-3 mb-7 text-sm leading-6 text-[var(--color-ink-secondary)]">
-      {step === "email" && "Masukkan email akun VeriFace Anda untuk menerima kode pemulihan."}
-      {step === "code" && <>Jika <strong className="break-all">{email}</strong> terdaftar, kode 4 angka akan dikirim ke alamat tersebut. Kode berlaku 10 menit.</>}
-      {step === "password" && "Masukkan kata sandi baru untuk akun VeriFace Anda."}
-      {step === "done" && "Anda sudah bisa masuk ke VeriFace dengan kata sandi baru."}
-    </p>
-    {step === "done" ? <button className={primary} onClick={onBack} autoFocus>Masuk ke VeriFace</button> : <>
-      <form className="space-y-4 text-xs" onSubmit={submit}>
-        {step === "email" && (
-          <label className="block font-semibold">Email akun<input className={field} autoFocus type="email" required autoComplete="email" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} placeholder="nama@perusahaan.com"/></label>
+  return (
+    <div>
+      <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.04em]">
+        {titles[step]}
+      </h1>
+      <p className="mt-3 mb-7 text-sm leading-6 text-[var(--color-ink-secondary)]">
+        {step === "email" && "Masukkan email akun VeriFace Anda untuk menerima kode pemulihan. Jika Anda kehilangan aplikasi autentikator, proses ini juga akan mereset MFA."}
+        {step === "code" && (
+          <>
+            Jika <strong className="break-all">{email}</strong> terdaftar, kode 4 angka akan dikirim
+            ke alamat tersebut. Kode berlaku 10 menit.
+          </>
         )}
-        {step === "code" && <>
-          <div>
-            <label htmlFor="recovery-code" className="mb-2 block font-semibold">Kode pemulihan</label>
-            <CodeInput id="recovery-code" digits={4} autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ""))} />
-          </div>
-          <div className="flex justify-between gap-3">
-            <button type="button" className={link} disabled={busy || seconds > 0} onClick={send}>{seconds ? `Kirim ulang dalam ${seconds} dtk` : "Kirim ulang kode"}</button>
-            <a className={link} href="/reset-password">Ubah email</a>
-          </div>
-        </>}
-        {step === "password" && <>
-          <label className="block font-semibold">Kata sandi baru<input className={field} autoFocus type="password" required minLength={8} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Minimal 8 karakter"/></label>
-          <label className="block font-semibold">Konfirmasi kata sandi<input className={field} type="password" required autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)}/></label>
-        </>}
-        {notice && <p role="status">{notice}</p>}
-        {error && <p role="alert" className="rounded-lg bg-[var(--color-danger-surface)] p-3 font-semibold text-[var(--color-danger)]">{error}</p>}
-        {expired ? <a className={link} href="/reset-password/code">Kembali ke verifikasi kode</a> :
-          <button className={primary} disabled={busy}>{busy ? "Memproses…" : submitLabels[step]}</button>}
-      </form>
-      <button className={link + " mt-6 w-full"} disabled={busy} onClick={onBack}>Kembali ke login</button>
-    </>}
-  </div>;
+        {step === "password" && "Masukkan kata sandi baru. Proses ini juga mereset MFA, sehingga Anda dapat menautkan ulang aplikasi autentikator saat masuk."}
+        {step === "done" && "Kata sandi diperbarui dan MFA direset. Saat masuk berikutnya, tautkan kembali aplikasi autentikator Anda."}
+      </p>
+
+      {step === "done" ? (
+        <button className={primary} onClick={onBack} autoFocus>
+          Masuk ke VeriFace
+        </button>
+      ) : (
+        <>
+          <form className="space-y-4 text-xs" onSubmit={submit}>
+            {step === "email" && (
+              <label className="block font-semibold">
+                Email akun
+                <input
+                  className={field}
+                  autoFocus
+                  type="email"
+                  required
+                  autoComplete="email"
+                  maxLength={254}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="nama@perusahaan.com"
+                />
+              </label>
+            )}
+            {step === "code" && (
+              <>
+                <div>
+                  <label htmlFor="recovery-code" className="mb-2 block font-semibold">
+                    Kode pemulihan
+                  </label>
+                  <CodeInput
+                    id="recovery-code"
+                    digits={4}
+                    autoComplete="one-time-code"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+                <div className="flex justify-between gap-3">
+                  <button
+                    type="button"
+                    className={link}
+                    disabled={busy || seconds > 0}
+                    onClick={send}
+                  >
+                    {seconds ? `Kirim ulang dalam ${seconds} dtk` : "Kirim ulang kode"}
+                  </button>
+                  <a className={link} href="/reset-password">
+                    Ubah email
+                  </a>
+                </div>
+              </>
+            )}
+            {step === "password" && (
+              <>
+                <label className="block font-semibold">
+                  Kata sandi baru
+                  <input
+                    className={field}
+                    autoFocus
+                    type="password"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder="Minimal 8 karakter"
+                  />
+                </label>
+                <label className="block font-semibold">
+                  Konfirmasi kata sandi
+                  <input
+                    className={field}
+                    type="password"
+                    required
+                    autoComplete="new-password"
+                    value={confirm}
+                    onChange={(event) => setConfirm(event.target.value)}
+                  />
+                </label>
+              </>
+            )}
+            {notice && <p role="status">{notice}</p>}
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg bg-[var(--color-danger-surface)] p-3 font-semibold text-[var(--color-danger)]"
+              >
+                {error}
+              </p>
+            )}
+            {expired ? (
+              <a className={link} href="/reset-password/code">
+                Kembali ke verifikasi kode
+              </a>
+            ) : (
+              <button className={primary} disabled={busy}>
+                {busy ? "Memproses…" : submitLabels[step]}
+              </button>
+            )}
+          </form>
+          <button className={`${link} mt-6 w-full`} disabled={busy} onClick={onBack}>
+            Kembali ke login
+          </button>
+        </>
+      )}
+    </div>
+  );
 }

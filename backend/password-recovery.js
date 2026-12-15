@@ -120,7 +120,12 @@ module.exports = function recoveryRouter(pool, secret) {
         await client.query("ROLLBACK");
         return res.status(403).json({ error: expired });
       }
-      await client.query("UPDATE admin SET password_hash = $1 WHERE id = $2", [await bcrypt.hash(password, 12), id]);
+      await client.query(
+        `UPDATE admin
+         SET password_hash = $1, mfa_secret = NULL, mfa_enabled = FALSE, mfa_recovery_codes = '{}'
+         WHERE id = $2`,
+        [await bcrypt.hash(password, 12), id],
+      );
       await client.query("DELETE FROM user_session WHERE sess->>'adminId' = $1 OR sess->>'mfaPendingAdminId' = $1", [id]);
       await client.query("COMMIT");
       delete req.session.passwordRecovery;

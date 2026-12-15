@@ -56,7 +56,8 @@ export default function RegisterPage() {
 
   async function registerFace(event) {
     event.preventDefault();
-    if (!name.trim()) {
+    const employeeName = name.trim();
+    if (!employeeName) {
       setMessage("Isi nama dulu untuk mendaftar.");
       setMessageType("error");
       return;
@@ -68,15 +69,17 @@ export default function RegisterPage() {
     }
     const formData = new FormData();
     if (employeeId) formData.append("employeeId", employeeId);
-    formData.append("nama", name.trim());
+    formData.append("nama", employeeName);
     capturedImages.forEach((image, index) => {
       formData.append("images", image, `face-${index + 1}.jpg`);
     });
     setSubmitting(true);
     setMessage("");
     try {
-      const data = await apiRequest("/api/register", { method: "POST", body: formData });
-      setMessage(data.pesan || "Wajah berhasil didaftarkan.");
+      await apiRequest("/api/register", { method: "POST", body: formData });
+      setMessage(employeeId
+        ? "Referensi wajah karyawan berhasil diperbarui."
+        : `Pendaftaran wajah untuk ${employeeName} berhasil.`);
       setMessageType("success");
       if (!employeeId) setName("");
       setCaptureStep(0);
@@ -111,11 +114,13 @@ export default function RegisterPage() {
 
     setValidating(true);
     setMessage("");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
       const previewData = new FormData();
       previewData.append("image", image, `face-${captureStep + 1}.jpg`);
       previewData.append("angle", step.angle);
-      await apiRequest("/api/register/preview", { method: "POST", body: previewData });
+      await apiRequest("/api/register/preview", { method: "POST", body: previewData, signal: controller.signal });
     } catch (error) {
       setCapturedImages((current) => {
         const next = [...current];
@@ -123,12 +128,15 @@ export default function RegisterPage() {
         return next;
       });
       setRetryStep(captureStep);
-      setMessage(
-        `${step.label} gagal terdeteksi. Posisikan wajah sesuai instruksi, lalu pilih Retry ${step.label}.`,
-      );
+      if (controller.signal.aborted) {
+        setMessage("Validasi wajah terlalu lama. Coba ambil foto lagi.");
+      } else {
+        setMessage(error instanceof Error ? error.message : "Validasi wajah gagal. Coba lagi.");
+      }
       setMessageType("error");
       return;
     } finally {
+      clearTimeout(timeout);
       setValidating(false);
     }
 

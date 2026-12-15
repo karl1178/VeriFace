@@ -6,5 +6,5 @@ __pycache__/
 .env.*
 !.env.example
 
-deploy_plans.md
-development_plans.md
+.agents/
+skills-lock.json

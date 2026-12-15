@@ -20,6 +20,7 @@ CREATE TABLE admin (
     password_hash TEXT NOT NULL,
     mfa_secret TEXT,
     mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    mfa_recovery_codes TEXT[] NOT NULL DEFAULT '{}',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

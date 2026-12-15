@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { apiRequest } from "../api.js";
+import MfaRecoveryCodes from "../components/MfaRecoveryCodes.jsx";
 import logoWhite from "../assets/logo-white.png";
 
 export default function SignupPage() {
@@ -13,6 +14,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [mfaSetup, setMfaSetup] = useState(null);
   const [mfaToken, setMfaToken] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState(null);
 
   async function loadMfaSetup() {
     const setup = await apiRequest("/api/auth/mfa/setup");
@@ -54,12 +56,12 @@ export default function SignupPage() {
     setLoading(true);
     setError("");
     try {
-      await apiRequest("/api/auth/mfa/verify", {
+      const result = await apiRequest("/api/auth/mfa/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: mfaToken }),
       });
-      window.location.href = "/login";
+      setRecoveryCodes(result.recoveryCodes);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Gagal memverifikasi kode.");
     } finally {
@@ -110,11 +112,13 @@ export default function SignupPage() {
 
             <div className="mb-7 mt-12 lg:mt-0">
               <h1 className="m-0 text-[28px] leading-tight font-semibold tracking-[-0.04em] text-[var(--color-ink)]">
-                {mfaSetup ? "Aktifkan keamanan akun" : "Daftar sebagai Admin"}
+                {recoveryCodes ? "Simpan kode pemulihan" : mfaSetup ? "Aktifkan keamanan akun" : "Daftar sebagai Admin"}
               </h1>
             </div>
 
-            {!mfaSetup ? <form className="space-y-4" onSubmit={submitSignup}>
+            {recoveryCodes ? (
+              <MfaRecoveryCodes codes={recoveryCodes} onContinue={() => window.location.assign("/dashboard")} />
+            ) : !mfaSetup ? <form className="space-y-4" onSubmit={submitSignup}>
               <div>
                 <label className="mb-2 block text-[12px] font-semibold text-[var(--color-ink-secondary)]" htmlFor="name">
                   Nama

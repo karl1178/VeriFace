@@ -116,12 +116,15 @@ app.get("/health", (_req, res) => {
 
 const FACE_MODEL = "sface-2021dec";
 const MIN_FACE_SIMILARITY = 0.363;
+const FACE_SERVICE_TIMEOUT_MS = 10_000;
+const FACE_FEATURE_URL = `${AI_SERVICE_URL}/extract-feature`;
 
 async function extractFaceFeature(buffer, filename) {
   const form = new FormData();
   form.append("image", buffer, { filename, contentType: "image/jpeg" });
-  const response = await axios.post(`${AI_SERVICE_URL}/extract-feature`, form, {
+  const response = await axios.post(FACE_FEATURE_URL, form, {
     headers: form.getHeaders(),
+    signal: AbortSignal.timeout(FACE_SERVICE_TIMEOUT_MS),
   });
   const data = response.data;
   if (data.status === "success" && (data.model !== FACE_MODEL ||
@@ -183,6 +186,27 @@ function isValidMfaToken(secret, token) {
 
   const verification = verifySync({ token, secret });
   return verification?.valid === true;
+}
+
+function createMfaRecoveryCodes(adminId) {
+  const codes = Array.from({ length: 10 }, () => {
+    const rawCode = crypto.randomBytes(6).toString("hex").toUpperCase();
+    return `${rawCode.slice(0, 6)}-${rawCode.slice(6)}`;
+  });
+  const hashes = codes.map((code) => hashMfaRecoveryCode(adminId, code));
+  return { codes, hashes };
+}
+
+function hashMfaRecoveryCode(adminId, code) {
+  const normalizedCode = code.replace(/[\s-]/g, "").toUpperCase();
+  return crypto.createHmac("sha256", SECRET_KEY)
+    .update(`mfa-recovery\0${adminId}\0${normalizedCode}`)
+    .digest("hex");
+}
+
+async function createMfaSetup(email, secret) {
+  const uri = generateURI({ secret, issuer: "VeriFace", label: email });
+  return { qrCode: await QRCode.toDataURL(uri), secret };
 }
 
 app.use("/api/auth/recovery", require("./password-recovery")(pool, SESSION_SECRET));
@@ -268,13 +292,8 @@ app.get("/api/auth/mfa/setup", requirePendingAuth, async (req, res) => {
     if (result.rows[0].mfa_enabled) return res.status(409).json({ error: "MFA sudah aktif. Masukkan kode autentikator." });
 
     if (!req.session.mfaSetupSecret) req.session.mfaSetupSecret = generateSecret();
-    const uri = generateURI({
-      secret: req.session.mfaSetupSecret,
-      issuer: "VeriFace",
-      label: result.rows[0].email,
-    });
-    const qrCode = await QRCode.toDataURL(uri);
-    res.json({ qrCode, secret: req.session.mfaSetupSecret });
+    const setup = await createMfaSetup(result.rows[0].email, req.session.mfaSetupSecret);
+    res.set("Cache-Control", "no-store").json(setup);
   } catch (error) {
     console.error("MFA SETUP ERROR:", error);
     res.status(500).json({ error: "Gagal menyiapkan MFA." });
@@ -283,39 +302,99 @@ app.get("/api/auth/mfa/setup", requirePendingAuth, async (req, res) => {
 
 app.post("/api/auth/mfa/verify", requirePendingAuth, async (req, res) => {
   const token = typeof req.body?.token === "string" ? req.body.token.replace(/\s/g, "") : "";
-  if (!/^\d{6}$/.test(token)) return res.status(400).json({ error: "Kode autentikator harus terdiri dari 6 angka." });
+  const recoveryCode = typeof req.body?.recoveryCode === "string" ? req.body.recoveryCode.trim() : "";
+  const normalizedRecoveryCode = recoveryCode.replace(/[\s-]/g, "").toUpperCase();
+  if (recoveryCode && !/^[A-F0-9]{12}$/.test(normalizedRecoveryCode)) {
+    return res.status(400).json({ error: "Kode pemulihan tidak valid." });
+  }
+  if (!recoveryCode && !/^\d{6}$/.test(token)) {
+    return res.status(400).json({ error: "Kode autentikator harus terdiri dari 6 angka." });
+  }
 
   try {
     const result = await pool.query(
-      "SELECT id, workspace_id, nama, email, mfa_enabled, mfa_secret FROM admin WHERE id = $1 AND workspace_id = $2",
+      `SELECT id, workspace_id, nama, email, mfa_enabled, mfa_secret, mfa_recovery_codes
+       FROM admin WHERE id = $1 AND workspace_id = $2`,
       [req.session.mfaPendingAdminId, req.session.mfaPendingWorkspaceId],
     );
     const admin = result.rows[0];
     if (!admin) return res.status(401).json({ error: "Akun tidak ditemukan." });
 
-    const secret = admin.mfa_enabled ? decryptData(admin.mfa_secret) : req.session.mfaSetupSecret;
+    if (recoveryCode) {
+      const codeHash = hashMfaRecoveryCode(admin.id, normalizedRecoveryCode);
+      if (!admin.mfa_enabled || !admin.mfa_recovery_codes.includes(codeHash)) {
+        return res.status(401).json({ error: "Kode pemulihan salah atau sudah digunakan." });
+      }
+      const secret = req.session.mfaSetupRecoveryCodeHash === codeHash
+        ? req.session.mfaSetupSecret
+        : generateSecret();
+      const setup = await createMfaSetup(admin.email, secret);
+      req.session.mfaSetupSecret = secret;
+      req.session.mfaSetupRecoveryCodeHash = codeHash;
+      return res.set("Cache-Control", "no-store").json({ mfaSetup: setup });
+    }
+
+    const setupCodeHash = req.session.mfaSetupRecoveryCodeHash ?? null;
+    const isMfaSetup = !admin.mfa_enabled || Boolean(setupCodeHash);
+    const secret = isMfaSetup ? req.session.mfaSetupSecret : decryptData(admin.mfa_secret);
     if (!isValidMfaToken(secret, token)) {
       return res.status(401).json({ error: "Kode autentikator salah atau sudah kedaluwarsa." });
     }
 
-    const isMfaSetup = !admin.mfa_enabled;
+    let recoveryCodes;
     if (isMfaSetup) {
-      await pool.query(
-        "UPDATE admin SET mfa_secret = $1, mfa_enabled = TRUE WHERE id = $2 AND workspace_id = $3",
-        [encryptData(secret), admin.id, admin.workspace_id],
+      const generatedCodes = createMfaRecoveryCodes(admin.id);
+      const update = await pool.query(
+        `UPDATE admin
+         SET mfa_secret = $1, mfa_enabled = TRUE, mfa_recovery_codes = $2
+         WHERE id = $3 AND workspace_id = $4
+           AND mfa_enabled = $5 AND mfa_secret IS NOT DISTINCT FROM $6
+           AND ($7::text IS NULL OR $7 = ANY(mfa_recovery_codes))`,
+        [encryptData(secret), generatedCodes.hashes, admin.id, admin.workspace_id,
+          admin.mfa_enabled, admin.mfa_secret, setupCodeHash],
       );
-    }
-    if (isMfaSetup) {
-      await new Promise((resolve, reject) => {
-        req.session.regenerate((error) => (error ? reject(error) : resolve()));
-      });
-      return res.json({ setupComplete: true });
+      if (!update.rowCount) return res.status(409).json({ error: "Pengaturan MFA sudah berubah. Masuk kembali." });
+      recoveryCodes = generatedCodes.codes;
     }
     await startSession(req, admin.id, admin.workspace_id);
-    res.json({ admin: { id: admin.id, name: admin.nama, email: admin.email }, workspaceId: admin.workspace_id });
+    res.set("Cache-Control", "no-store");
+    res.json({
+      setupComplete: isMfaSetup,
+      recoveryCodes,
+      admin: { id: admin.id, name: admin.nama, email: admin.email },
+      workspaceId: admin.workspace_id,
+    });
   } catch (error) {
     console.error("MFA VERIFY ERROR:", error);
     res.status(500).json({ error: "Gagal memverifikasi MFA." });
+  }
+});
+
+app.post("/api/settings/mfa/recovery-codes", requireAuth, async (req, res) => {
+  const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+  if (!currentPassword) return res.status(400).json({ error: "Masukkan kata sandi saat ini." });
+
+  try {
+    const result = await pool.query(
+      "SELECT password_hash, mfa_enabled FROM admin WHERE id = $1 AND workspace_id = $2",
+      [req.session.adminId, req.session.workspaceId],
+    );
+    const admin = result.rows[0];
+    if (!admin || !(await bcrypt.compare(currentPassword, admin.password_hash))) {
+      return res.status(401).json({ error: "Kata sandi saat ini salah." });
+    }
+    if (!admin.mfa_enabled) return res.status(409).json({ error: "MFA belum diaktifkan." });
+
+    const recoveryCodes = createMfaRecoveryCodes(req.session.adminId);
+    await pool.query(
+      "UPDATE admin SET mfa_recovery_codes = $1 WHERE id = $2 AND workspace_id = $3",
+      [recoveryCodes.hashes, req.session.adminId, req.session.workspaceId],
+    );
+    res.set("Cache-Control", "no-store");
+    res.json({ recoveryCodes: recoveryCodes.codes });
+  } catch (error) {
+    console.error("MFA RECOVERY CODES ERROR:", error);
+    res.status(500).json({ error: "Gagal membuat kode pemulihan MFA." });
   }
 });
 
@@ -452,9 +531,15 @@ function ambilFiturReferensi(parsedDb) {
 }
 
 function handleBackendError(error, res) {
-  if (error.code === "ECONNREFUSED" && error.config?.url?.startsWith(`${AI_SERVICE_URL}/`)) {
-    console.error(`AI SERVICE ERROR: Layanan AI tidak aktif di ${AI_SERVICE_URL}`);
-    return res.status(503).json({ error: `Layanan AI tidak aktif. Jalankan server AI di ${AI_SERVICE_URL} lalu coba lagi.` });
+  if (error.config?.url === FACE_FEATURE_URL) {
+    console.error("AI SERVICE ERROR:", error.response?.status ?? error.code);
+    if (error.config.signal?.aborted) {
+      return res.status(504).json({ error: "Layanan validasi wajah terlalu lama merespons. Coba lagi." });
+    }
+    if (error.response?.status === 400) {
+      return res.status(400).json({ error: "Foto tidak dapat dibaca. Ambil foto kembali." });
+    }
+    return res.status(503).json({ error: "Layanan validasi wajah sedang tidak tersedia. Coba lagi." });
   }
 
   console.error("Error backend:", error);
@@ -741,7 +826,7 @@ app.post("/api/register", upload.array("images", 3), async (req, res) => {
       [req.session.workspaceId, employeeResult.rows[0].id, "Register", "Sukses"],
     );
 
-    res.json({ pesan: `3 referensi wajah ${nama} berhasil disimpan dengan Enkripsi AES-256!` });
+    res.json({ pesan: `Pendaftaran wajah untuk ${nama} berhasil.` });
   } catch (error) {
     handleBackendError(error, res);
   }

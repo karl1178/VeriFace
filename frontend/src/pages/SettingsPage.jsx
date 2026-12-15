@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import WorkspaceSidebar from "../components/WorkspaceSidebar.jsx";
 import WorkspaceTopBar from "../components/WorkspaceTopBar.jsx";
 import SuccessToast from "../components/SuccessToast.jsx";
+import MfaRecoveryCodes from "../components/MfaRecoveryCodes.jsx";
 import { apiRequest } from "../api.js";
 
 export default function SettingsPage() {
@@ -9,10 +10,13 @@ export default function SettingsPage() {
   const [newName, setNewName] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [mfaCurrentPassword, setMfaCurrentPassword] = useState("");
+  const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState(null);
   const [successNotice, setSuccessNotice] = useState(null);
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [isSavingName, setIsSavingName] = useState(false);
   const [isSavingPassword, setIsSavingPassword] = useState(false);
+  const [isGeneratingRecoveryCodes, setIsGeneratingRecoveryCodes] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const [deleteAccountPending, setDeleteAccountPending] = useState(false);
   const [deleteAccountNotice, setDeleteAccountNotice] = useState("");
@@ -94,6 +98,29 @@ export default function SettingsPage() {
       });
     } finally {
       setIsSavingPassword(false);
+    }
+  }
+
+  async function generateRecoveryCodes(event) {
+    event.preventDefault();
+    if (isGeneratingRecoveryCodes) return;
+    setIsGeneratingRecoveryCodes(true);
+    try {
+      const result = await apiRequest("/api/settings/mfa/recovery-codes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: mfaCurrentPassword }),
+      });
+      setMfaCurrentPassword("");
+      setMfaRecoveryCodes(result.recoveryCodes);
+    } catch (error) {
+      setSuccessNotice({
+        id: Date.now(),
+        message: error instanceof Error ? error.message : "Gagal membuat kode pemulihan MFA.",
+        type: "error",
+      });
+    } finally {
+      setIsGeneratingRecoveryCodes(false);
     }
   }
 
@@ -203,6 +230,35 @@ export default function SettingsPage() {
                   </button>
                 </div>
               </form>
+
+              <div className="py-[13px]">
+                <h3 className="m-0 text-[11px] font-semibold text-[var(--color-ink-secondary)]">Kode Pemulihan MFA</h3>
+                <p className="mt-[4px] mb-[10px] text-[9px] leading-[1.4] text-[var(--color-text-soft)]">
+                  Gunakan kode ini jika Anda kehilangan akses ke aplikasi autentikator. Membuat kode baru akan mengganti semua kode sebelumnya.
+                </p>
+                {mfaRecoveryCodes ? (
+                  <MfaRecoveryCodes codes={mfaRecoveryCodes} onContinue={() => setMfaRecoveryCodes(null)} />
+                ) : (
+                  <form className="flex items-end gap-[10px] max-[650px]:items-stretch max-[650px]:flex-col" onSubmit={generateRecoveryCodes}>
+                    <label className="min-w-0 flex-1 text-[9px] font-medium text-[var(--color-text-soft)]" htmlFor="mfa-current-password">
+                      Kata sandi saat ini
+                      <input
+                        id="mfa-current-password"
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        value={mfaCurrentPassword}
+                        onChange={(event) => setMfaCurrentPassword(event.target.value)}
+                        disabled={isGeneratingRecoveryCodes}
+                        className="mt-[5px] h-[38px] w-full rounded-[5px] border border-[var(--color-border-input)] bg-white px-[12px] text-[11px] text-[var(--color-ink-secondary)] outline-none placeholder:text-[var(--color-text-placeholder)] focus:border-[var(--color-brand)]"
+                      />
+                    </label>
+                    <button type="submit" disabled={isGeneratingRecoveryCodes} className="h-[34px] shrink-0 rounded-md bg-[var(--color-brand)] px-[13px] text-[10px] font-semibold text-white transition hover:bg-[var(--color-brand-hover)] disabled:cursor-not-allowed disabled:opacity-70">
+                      {isGeneratingRecoveryCodes ? "Membuat..." : "Buat kode pemulihan"}
+                    </button>
+                  </form>
+                )}
+              </div>
 
               <div className="flex items-center justify-between gap-4 py-[12px]">
                 <div>

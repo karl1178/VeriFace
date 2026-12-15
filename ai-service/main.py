@@ -1,18 +1,24 @@
+from asyncio import Lock
 from pathlib import Path
 
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 MODEL = "sface-2021dec"
 MODELS = Path(__file__).resolve().parent / "models"
 detector = cv2.FaceDetectorYN.create(
-    str(MODELS / "face_detection_yunet_2023mar.onnx"), "", (320, 320), score_threshold=0.85
+    str(MODELS / "face_detection_yunet_2023mar.onnx"),
+    "",
+    (320, 320),
+    score_threshold=0.85,
 )
 recognizer = cv2.FaceRecognizerSF.create(
     str(MODELS / "face_recognition_sface_2021dec.onnx"), ""
 )
 app = FastAPI()
+model_lock = Lock()
 
 
 @app.get("/health")
@@ -23,6 +29,11 @@ def health():
 @app.post("/extract-feature")
 async def extract_face(image: UploadFile = File(...)):
     contents = await image.read()
+    async with model_lock:
+        return await run_in_threadpool(extract_feature, contents)
+
+
+def extract_feature(contents: bytes):
     frame = cv2.imdecode(np.frombuffer(contents, np.uint8), cv2.IMREAD_COLOR) if contents else None
     if frame is None:
         raise HTTPException(status_code=400, detail="File gambar tidak valid atau rusak.")
@@ -30,8 +41,8 @@ async def extract_face(image: UploadFile = File(...)):
     height, width = frame.shape[:2]
     scale = min(1, 960 / max(width, height))
     if scale < 1:
-        frame = cv2.resize(frame, (max(1, round(width * scale)), max(1, round(height * scale))),
-                           interpolation=cv2.INTER_AREA)
+        size = (max(1, round(width * scale)), max(1, round(height * scale)))
+        frame = cv2.resize(frame, size, interpolation=cv2.INTER_AREA)
     detector.setInputSize((frame.shape[1], frame.shape[0]))
     _, faces = detector.detect(frame)
     if faces is None or len(faces) == 0:
